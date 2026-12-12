@@ -459,10 +459,11 @@ footer .fine { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-t
   } catch (e) { console.warn("Supabase эхлүүлж чадсангүй:", e); }
 
   // ---------- Meta Pixel ----------
-  const PIXEL = String(cfg.META_PIXEL_ID || "").trim();
-  if (/^\d{10,20}$/.test(PIXEL)) {
+  const PIXELS = String(cfg.META_PIXEL_ID || "").split(/[\s,]+/).filter((x) => /^\d{10,20}$/.test(x));
+  const PIXEL = PIXELS[0] || "";
+  if (PIXELS.length) {
     !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
-    fbq('init', PIXEL);
+    PIXELS.forEach((id) => fbq('init', id));
     fbq('track', 'PageView');
   }
   const track = (ev, data, opts) => { try { if (window.fbq && PIXEL) fbq('track', ev, data || {}, opts || {}); } catch {} };
@@ -1025,7 +1026,7 @@ footer .fine { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-t
     $("#adminLink").hidden = true;
     if (user && sb) sb.rpc("is_admin").then(({ data }) => { if (state.user?.id === user.id) $("#adminLink").hidden = data !== true; }, () => {});
     // Pixel-д кодолсон дотоод ID (сервер талын Purchase-тэй тааруулахад)
-    if (user && window.fbq && PIXEL && crypto?.subtle) crypto.subtle.digest("SHA-256", new TextEncoder().encode(user.id)).then((b) => { try { fbq("init", PIXEL, { external_id: [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("") }); } catch {} });
+    if (user && window.fbq && PIXEL && crypto?.subtle) crypto.subtle.digest("SHA-256", new TextEncoder().encode(user.id)).then((b) => { try { const xid = [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join(""); PIXELS.forEach((id) => fbq("init", id, { external_id: xid })); } catch {} });
     await Promise.all([loadFavs(), loadAccess(), loadProgress()]); render();
     if (user && state.pendingPlay) { const id = state.pendingPlay; state.pendingPlay = null; play(id); }
   }
