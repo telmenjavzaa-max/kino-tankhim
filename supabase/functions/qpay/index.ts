@@ -82,28 +82,40 @@ async function qpay(path: string, token: string, body: unknown, acct = 1) {
 }
 
 // ---- Meta Conversions API (сервер талаас Purchase) ----
-// Secrets: META_CAPI_TOKEN (заавал), META_PIXEL_ID (сонголттой). Токен байхгүй бол алгасна.
+// Secrets: META_CAPI_TOKEN (+ META_PIXEL_ID, анхдагч 1901464801052708)
+//          META_CAPI_TOKEN_2 (+ META_PIXEL_ID_2, анхдагч 29479446118405645 — шинэ зарын акаунт). Токенгүй бол алгасна.
 const sha256 = async (v: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)))).map((b) => b.toString(16).padStart(2, "0")).join("");
 async function sendCapiPurchase(paymentId: string) {
-  const token = Deno.env.get("META_CAPI_TOKEN");
-  const pixel = Deno.env.get("META_PIXEL_ID") || "1901464801052708";
-  if (!token) return;
-  const [p] = await db(`payments?id=eq.${paymentId}&select=id,user_id,amount,plan_code,movie_id,paid_at,fbp,fbc,client_ua`);
+  const targets = [
+    { pixel: Deno.env.get("META_PIXEL_ID") || "1901464801052708", token: Deno.env.get("META_CAPI_TOKEN") },
+    { pixel: Deno.env.get("META_PIXEL_ID_2") || "29479446118405645", token: Deno.env.get("META_CAPI_TOKEN_2") },
+  ].filter((t) => t.token);
+  if (!targets.length) return;
+  const [p] = await db(`payments?id=eq.${paymentId}&select=id,user_id,amount,plan_code,movie_id,paid_at,fbp,fbc,client_ua,client_ip`);
   if (!p) return;
-  // Хувийн мэдээлэл (имэйл, утас) илгээхгүй — зөвхөн кодолсон дотоод ID + Facebook cookie
+  // Хувийн мэдээлэл (имэйл, утас) илгээхгүй — кодолсон дотоод ID + Facebook cookie + IP/UA
   const ud: Record<string, unknown> = { external_id: [await sha256(p.user_id)] };
   if (p.fbp) ud.fbp = p.fbp;
   if (p.fbc) ud.fbc = p.fbc;
-  if (p.client_ua) ud.client_user_agent = p.client_ua;
-  const body = { data: [{
+  if (p.client_ip) { ud.client_ip_address = p.client_ip; if (p.client_ua) ud.client_user_agent = p.client_ua; }
+  const body = JSON.stringify({ data: [{
     event_name: "Purchase", event_time: Math.floor(new Date(p.paid_at || Date.now()).getTime() / 1000), event_id: p.id,
     action_source: "website", event_source_url: "https://kinotanhim.com/", user_data: ud,
     custom_data: { currency: "MNT", value: Number(p.amount) || 0, content_ids: [p.movie_id ? String(p.movie_id) : p.plan_code], content_type: "product" },
-  }] };
-  const r = await fetch(`https://graph.facebook.com/v21.0/${pixel}/events?access_token=${encodeURIComponent(token)}`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  });
-  if (!r.ok) console.error("capi", r.status, await r.text());
+  }] });
+  await Promise.all(targets.map(async (t) => {
+    const r = await fetch(`https://graph.facebook.com/v21.0/${t.pixel}/events?access_token=${encodeURIComponent(t.token!)}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body,
+    });
+    if (!r.ok) console.error("capi", t.pixel, r.status, await r.text());
+  }));
+}
+
+// Хэрэглэгчийн IP (Supabase edge proxy-ийн толгойнуудаас)
+function clientIp(req: Request): string | null {
+  const raw = req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || (req.headers.get("x-forwarded-for") || "").split(",")[0];
+  const ip = String(raw || "").trim();
+  return /^[0-9a-f:.]{3,45}$/i.test(ip) ? ip : null;
 }
 
 // QPay-ээс төлбөрийг шалгаж, төлөгдсөн бол эрх олгоно
@@ -185,6 +197,7 @@ Deno.serve(async (req: Request) => {
           fbp: /^fb\.\d\.\d+\.\d+$/.test(String(body.fbp || "")) ? body.fbp : null,
           fbc: /^fb\.\d\.\d+\.[\w-]{1,500}$/.test(String(body.fbc || "")) ? body.fbc : null,
           client_ua: (req.headers.get("user-agent") || "").slice(0, 400) || null,
+          client_ip: clientIp(req),
         }),
       });
 
