@@ -773,7 +773,7 @@ footer .fine { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-t
       player.on(E.TimeUpdate || "timeupdate", (ev) => {
         const t = ev?.data?.currentTime; if (!(t >= 0)) return;
         k.pos = t;
-        if (Date.now() - k.last > 15000) { k.last = Date.now(); saveProgress(m.id, t, k.dur); }
+        if (Date.now() - k.last > 60000) { k.last = Date.now(); saveProgress(m.id, t, k.dur); }
       });
       player.on(E.Pause || "pause", () => { if (k.pos) saveProgress(m.id, k.pos, k.dur); });
       player.on(E.Ended || "ended", () => saveProgress(m.id, k.dur || 1e9, k.dur || 1));
