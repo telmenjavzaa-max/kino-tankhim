@@ -82,6 +82,7 @@ nav.tabs button[aria-current="page"]::after { content: ""; position: absolute; l
 .hero { position: relative; margin-top: 8px; height: clamp(300px, 44vw, 460px); border-radius: 16px; overflow: hidden; background: var(--surface); isolation: isolate; }
 .slide { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .6s ease, visibility .6s; cursor: pointer; }
 .slide.on { opacity: 1; visibility: visible; }
+.slide { pointer-events: none; } .slide.on { pointer-events: auto; }
 .slide .bg { position: absolute; inset: -40px; background-size: cover; background-position: center; filter: blur(34px) saturate(1.2) brightness(.5); transform: scale(1.08); }
 .slide .art { position: absolute; left: 50%; top: 0; height: 100%; width: auto; max-width: none; translate: -50% 0; box-shadow: 0 0 80px 10px #0009; }
 .slide::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, #000c 0%, transparent 45%), linear-gradient(90deg, #0008 0%, transparent 40%); pointer-events: none; }
@@ -861,7 +862,7 @@ footer .fine { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-t
     const rent = rentPlan();
     const rentPrice = m.rent_price || rent?.amount;
     $("#payBody").innerHTML = `
-      <h2 id="pTitle">${esc(m.title)} үзэх</h2>
+      <div style="display:flex;gap:14px;align-items:center;margin-bottom:6px">${m.poster_url ? `<img src="${esc(m.poster_url)}" alt="" style="width:64px;aspect-ratio:2/3;object-fit:cover;border-radius:10px;flex:none">` : ""}<div><small style="opacity:.7">Та энэ киног сонгосон байна:</small><h2 id="pTitle" style="margin:2px 0 0">«${esc(m.title)}»</h2></div></div>
       <p class="note">QPay-ээр төлөөд шууд үзнэ. Бүх банкны апп дэмжинэ.</p>
       ${rent && rentPrice ? `<button class="plan" data-buy="${esc(rent.code)}" data-movie="${m.id}">
         <b>Зөвхөн энэ кино</b><span class="price">${fmt(rentPrice)}</span>
@@ -1028,7 +1029,7 @@ footer .fine { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-t
     // Pixel-д кодолсон дотоод ID (сервер талын Purchase-тэй тааруулахад)
     if (user && window.fbq && PIXEL && crypto?.subtle) crypto.subtle.digest("SHA-256", new TextEncoder().encode(user.id)).then((b) => { try { const xid = [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join(""); PIXELS.forEach((id) => fbq("init", id, { external_id: xid })); } catch {} });
     await Promise.all([loadFavs(), loadAccess(), loadProgress()]); render();
-    if (user && state.pendingPlay) { const id = state.pendingPlay; state.pendingPlay = null; play(id); }
+    if (user && state.pendingPlay) { const id = state.pendingPlay; state.pendingPlay = null; if (state.movies.some((x) => x.id === id)) openMovie(id); }
   }
 
   // ---------- Үйлдлүүд ----------
